@@ -335,7 +335,6 @@ class ReactionHunterPlugin(BasePlugin):
             return
 
         if msg.date and time.time() - int(msg.date) > MAX_MESSAGE_AGE_SEC:
-            # старые сообщения (после долгого офлайна) игнорируем
             return
 
         # свои сообщения не трогаем (на случай, если out не выставлен)

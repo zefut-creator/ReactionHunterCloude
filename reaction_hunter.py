@@ -38,6 +38,7 @@ PRESET_REACTIONS = [
 
 # ---------------------------------------------------------------- helpers
 
+
 def _strip_vs(s: str) -> str:
     return s.replace("\ufe0f", "")
 
@@ -47,6 +48,7 @@ def _norm_text(s: str) -> str:
 
 
 def _peer_id(peer) -> int:
+    """TLRPC.Peer -> dialog-style id (user > 0, chat/channel < 0)."""
     """TLRPC.Peer -> dialog-style id (user > 0, chat/channel < 0)."""
     if peer is None:
         return 0
@@ -106,6 +108,8 @@ class ReactionHunterPlugin(BasePlugin):
             icon="msg_reactions",
         ))
         self.logger.info("Reaction Hunter loaded")
+
+    # ------------------------------------------------------------ settings
 
     def create_settings(self) -> List[Any]:
         return [
@@ -167,6 +171,7 @@ class ReactionHunterPlugin(BasePlugin):
         return items
 
     def _on_user_ids_change(self, new_value: str):
+        """Если введён @username — пробуем превратить его в числовой ID."""
         try:
             parts = _split_list(new_value)
             if not parts or all(re.fullmatch(r"-?\d+", p) for p in parts):
@@ -192,6 +197,8 @@ class ReactionHunterPlugin(BasePlugin):
             return int(obj.id)
         return 0
 
+    # ------------------------------------------------------------ storage
+
     def _chat_entries(self) -> Set[str]:
         return set(_split_list(self.get_setting("chats", "")))
 
@@ -204,7 +211,7 @@ class ReactionHunterPlugin(BasePlugin):
             except ValueError:
                 return None, 0
         try:
-            return None, int(entry)
+            return None, int(entry)  # без аккаунта = любой
         except ValueError:
             return None, 0
 
@@ -239,6 +246,8 @@ class ReactionHunterPlugin(BasePlugin):
         except Exception:
             pass
         return str(dialog)
+
+    # ------------------------------------------------------------ menus
 
     def _on_chat_menu_click(self, context):
         try:
@@ -290,6 +299,8 @@ class ReactionHunterPlugin(BasePlugin):
         except Exception:
             self.logger.exception("message menu click failed")
 
+    # ------------------------------------------------------------ core
+
     def on_update_hook(self, update_name: str, account: int, update: Any) -> HookResult:
         if update_name in ("TL_updateNewMessage", "TL_updateNewChannelMessage"):
             try:
@@ -324,8 +335,10 @@ class ReactionHunterPlugin(BasePlugin):
             return
 
         if msg.date and time.time() - int(msg.date) > MAX_MESSAGE_AGE_SEC:
+            # старые сообщения (после долгого офлайна) игнорируем
             return
 
+        # свои сообщения не трогаем (на случай, если out не выставлен)
         try:
             me = int(get_user_config(account).getClientUserId())
         except Exception:
@@ -357,6 +370,7 @@ class ReactionHunterPlugin(BasePlugin):
         return []
 
     def _chat_allowed(self, account: int, dialog: int) -> Optional[List[str]]:
+        """None — неизвестно/всё разрешено; список — только эти; [] — реакции выключены."""
         if dialog > 0:
             return None
         try:
@@ -413,7 +427,7 @@ class ReactionHunterPlugin(BasePlugin):
         req = TLRPC.TL_messages_sendReaction()
         req.peer = peer
         req.msg_id = msg_id
-        req.flags = req.flags | 1
+        req.flags = req.flags | 1          # поле reaction присутствует
         r = TLRPC.TL_reactionEmoji()
         r.emoticon = emoji
         req.reaction.add(r)
